@@ -3,11 +3,11 @@ mod greeting;
 use std::sync::Arc;
 
 use dbdcx::Error;
-use dbdcx::arrow_array::{Array, ArrayRef, RecordBatch, StringArray};
+use dbdcx::arrow_array::{Array, ArrayRef, Int64Array, RecordBatch, StringArray};
 use dbdcx::arrow_buffer::Buffer;
 use dbdcx::arrow_schema::{DataType, Field, Schema};
 use dbdcx::functions::{
-    Description, Function, HostContext, Metadata, Reporter, ScalarFunction, Scheduler, Task, Worker,
+    Description, Function, HostContext, InputDescriptor, Metadata, Reporter, ScalarFunction, Scheduler, Task, Worker,
 };
 
 pub struct Hello;
@@ -65,9 +65,58 @@ async fn emit_words(state: &Buffer, worker: &mut Worker) -> Result<Vec<u8>, Erro
     Ok(Vec::new())
 }
 
+// A pipelined table function can emit a batch as soon as it has read one.
+pub struct WordLengths;
+
+impl WordLengths {
+    fn schema() -> Schema {
+        Schema::new(vec![
+            Field::new("word", DataType::Utf8, true),
+            Field::new("length", DataType::Int64, true),
+        ])
+    }
+}
+
+impl Function for WordLengths {
+    async fn describe_call(_: &Metadata, _: &HostContext) -> Result<Description, Error> {
+        Ok(Description {
+            inputs: vec![InputDescriptor::pipelined()],
+            ..Description::from_schema(&Self::schema())?
+        })
+    }
+
+    async fn run(_: &Metadata, scheduler: &mut Scheduler) -> Result<(), Error> {
+        let task = Task::new(measure_words).consumes_input(0).produces_output();
+        scheduler.schedule_task(task).await?;
+        Ok(())
+    }
+}
+
+async fn measure_words(_: &Buffer, worker: &mut Worker) -> Result<Vec<u8>, Error> {
+    let schema = Arc::new(WordLengths::schema());
+    while let Some(batch) = worker.next_input().await? {
+        let [column] = batch.columns() else {
+            return Err("word_lengths expects a table with one varchar column".into());
+        };
+        let words = column
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .ok_or("word_lengths expects a table with one varchar column")?;
+        let lengths: Int64Array = words
+            .iter()
+            .map(|word| word.map(|s| s.chars().count() as i64))
+            .collect();
+        let rows = RecordBatch::try_new(schema.clone(), vec![column.clone(), Arc::new(lengths)])
+            .map_err(|error| Error::new(error.to_string()))?;
+        worker.emit_rows(&rows).await?;
+    }
+    Ok(Vec::new())
+}
+
 // The registration section is specific to Wasm. The native tests also compile this crate.
 #[cfg(target_arch = "wasm32")]
 dbdcx::export! {
     scalar "hello" => Hello,
     table "words" => Words,
+    table "word_lengths" => WordLengths,
 }

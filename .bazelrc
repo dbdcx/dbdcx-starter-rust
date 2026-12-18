@@ -11,3 +11,8 @@ build --@rules_rust//rust/settings:clippy_flags=-Dwarnings
 build:macos --host_action_env=PATH
 # Let Playwright resolve the Firefox app's real path so it can load XPCOM.
 test:macos --test_env=JS_BINARY__PATCH_NODE_FS=0
+
+# Keep source locations for the Wasm guest when stepping through it in LLDB.
+build:debug --strip=never
+build:debug --@rules_rust//rust/settings:per_crate_rustc_flag=src/lib.rs@-Cdebuginfo=2
+build:debug --@rules_rust//rust/settings:per_crate_rustc_flag=src/lib.rs@-Copt-level=0
