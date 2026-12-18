@@ -1,0 +1,53 @@
+load("@dbdcx//bazel:defs.bzl", "clippy_test", "dbdcx_browser_test", "dbdcx_rust", "rustfmt_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+exports_files(["rustfmt.toml"])
+
+SOURCES = glob(["src/**/*.rs"])
+
+dbdcx_rust(
+    name = "greetings",
+    srcs = SOURCES,
+)
+
+# Check the same sources on the host with unit tests and Clippy.
+rust_library(
+    name = "greetings_native",
+    testonly = True,
+    srcs = SOURCES,
+    deps = ["@dbdcx//packages/dbdcx-rust:dbdcx"],
+)
+
+rust_test(
+    name = "unit_test",
+    crate = ":greetings_native",
+)
+
+clippy_test(deps = [
+    ":greetings_native",
+    ":unit_test",
+])
+rustfmt_test(srcs = SOURCES)
+
+# Run the packaged component on Wasmtime and in three browsers.
+sh_test(
+    name = "native_test",
+    srcs = ["tests/native.sh"],
+    args = [
+        "$(rootpath @dbdcx//packages/dbdcx-driver:dbdcx-driver)",
+        "$(rootpath :greetings)",
+        "$(rootpath tests/words.json)",
+    ],
+    data = [
+        ":greetings",
+        "tests/words.json",
+        "@dbdcx//packages/dbdcx-driver:dbdcx-driver",
+    ],
+)
+
+dbdcx_browser_test(
+    name = "browser_test",
+    srcs = ["tests/browser.mjs"],
+    extension = ":greetings",
+)
