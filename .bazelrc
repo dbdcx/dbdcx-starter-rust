@@ -6,3 +6,8 @@ common --enable_platform_specific_config
 build:linux --repo_env=CC=clang
 test --test_output=errors
 build --@rules_rust//rust/settings:clippy_flags=-Dwarnings
+
+# The SDK's browser host uses Bash 4+. Find it ahead of macOS's /bin/bash.
+build:macos --host_action_env=PATH
+# Let Playwright resolve the Firefox app's real path so it can load XPCOM.
+test:macos --test_env=JS_BINARY__PATCH_NODE_FS=0
