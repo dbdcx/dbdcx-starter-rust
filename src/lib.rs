@@ -7,7 +7,8 @@ use dbdcx::arrow_array::{Array, ArrayRef, Int64Array, RecordBatch, StringArray};
 use dbdcx::arrow_buffer::Buffer;
 use dbdcx::arrow_schema::{DataType, Field, Schema};
 use dbdcx::functions::{
-    Description, Function, HostContext, InputDescriptor, Metadata, Reporter, ScalarFunction, Scheduler, Task, Worker,
+    Description, Function, HostContext, InputDescriptor, Metadata, Reporter, RunContext, ScalarFunction,
+    ScalarRunContext, ScalarWork, TableWork, Worker,
 };
 
 pub struct Hello;
@@ -17,19 +18,20 @@ impl ScalarFunction for Hello {
         Description::scalar(DataType::Utf8)
     }
 
-    async fn prepare_evaluator(_: &Metadata, _: &Buffer, _: &HostContext) -> Result<Self, Error> {
-        Ok(Self)
+    async fn run(_: &Metadata, cx: &mut ScalarRunContext<'_>) -> Result<(), Error> {
+        cx.yield_work(ScalarWork::map(greet_batch)).await?;
+        Ok(())
     }
+}
 
-    async fn evaluate(&mut self, batch: &RecordBatch, _: &mut Reporter) -> Result<ArrayRef, Error> {
-        let names = batch
-            .columns()
-            .first()
-            .and_then(|column| column.as_any().downcast_ref::<StringArray>())
-            .ok_or("hello expects a varchar column")?;
-        let greetings = names.iter().map(|name| name.map(greeting::greet));
-        Ok(Arc::new(greetings.collect::<StringArray>()))
-    }
+async fn greet_batch(batch: &RecordBatch, _: &mut Reporter) -> Result<ArrayRef, Error> {
+    let names = batch
+        .columns()
+        .first()
+        .and_then(|column| column.as_any().downcast_ref::<StringArray>())
+        .ok_or("hello expects a varchar column")?;
+    let greetings = names.iter().map(|name| name.map(greeting::greet));
+    Ok(Arc::new(greetings.collect::<StringArray>()))
 }
 
 pub struct Words;
@@ -45,11 +47,11 @@ impl Function for Words {
         Description::from_schema(&Self::schema())
     }
 
-    async fn run(metadata: &Metadata, scheduler: &mut Scheduler) -> Result<(), Error> {
+    async fn run(metadata: &Metadata, scheduler: &mut RunContext) -> Result<(), Error> {
         let text = metadata.string_argument(0)?;
         // The worker can run in another Wasm instance. Pass its input as bytes.
-        let task = Task::new(emit_words).constant_state(text).produces_output();
-        scheduler.schedule_task(task).await?;
+        let task = TableWork::new(emit_words).constant_state(text).produces_output();
+        scheduler.yield_work(task).await?;
         Ok(())
     }
 }
@@ -85,9 +87,9 @@ impl Function for WordLengths {
         })
     }
 
-    async fn run(_: &Metadata, scheduler: &mut Scheduler) -> Result<(), Error> {
-        let task = Task::new(measure_words).consumes_input(0).produces_output();
-        scheduler.schedule_task(task).await?;
+    async fn run(_: &Metadata, scheduler: &mut RunContext) -> Result<(), Error> {
+        let task = TableWork::new(measure_words).consumes_input(0).produces_output();
+        scheduler.yield_work(task).await?;
         Ok(())
     }
 }

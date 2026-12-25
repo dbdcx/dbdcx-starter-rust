@@ -11,8 +11,8 @@ for test cases, tracing and LLDB.
   types and nullability consistent. The build checks names and kinds. The tests exercise the actual calls.
 - Use the Arrow crates re-exported by `dbdcx`. Another copy can give incompatible types.
   Return `dbdcx::Error` for invalid input. A panic traps the Wasm instance.
-- In `ScalarFunction::evaluate`, return one value per input row in order, preserving NULLs.
-- In `Function::describe_call` and the worker, use the same Arrow schema. Pass task state as bytes
+- In the batch callback passed to `ScalarWork::map`, return one value per input row in order, preserving NULLs.
+- In `Function::describe_call` and the worker, use the same Arrow schema. Pass shared state as bytes
   with `constant_state`. Workers may run in different Wasm instances.
 - Declare dependencies in `MODULE.bazel` and add them to both the Wasm and native Clippy targets
   in `BUILD.bazel`. Use Bazel for builds and tests.
