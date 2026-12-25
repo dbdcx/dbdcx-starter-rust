@@ -66,6 +66,7 @@ Bazel downloads the browsers. Before running browser tests for the first time, s
 ```sh
 bazel test //...                      # Native, Chromium, Firefox, WebKit, rustfmt and Clippy
 bazel test //:browser_test_chromium   # One browser
+bazel test //:hyper_test_chromium     # SQL in Hyper, tests/hyper.mjs
 bazel run @dbdcx//bazel:rustfmt       # Format the Rust sources
 bazel build -c opt //:greetings       # Optimized bazel-bin/greetings.wasm
 ```
