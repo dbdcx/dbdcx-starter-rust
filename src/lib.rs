@@ -62,7 +62,7 @@ async fn emit_words(state: &Buffer, worker: &mut Worker) -> Result<Vec<u8>, Erro
     if !words.is_empty() {
         let batch = RecordBatch::try_new(Arc::new(Words::schema()), vec![Arc::new(words)])
             .map_err(|error| Error::new(error.to_string()))?;
-        worker.emit_rows(&batch).await?;
+        worker.yield_rows(&batch).await?;
     }
     Ok(Vec::new())
 }
@@ -110,7 +110,7 @@ async fn measure_words(_: &Buffer, worker: &mut Worker) -> Result<Vec<u8>, Error
             .collect();
         let rows = RecordBatch::try_new(schema.clone(), vec![column.clone(), Arc::new(lengths)])
             .map_err(|error| Error::new(error.to_string()))?;
-        worker.emit_rows(&rows).await?;
+        worker.yield_rows(&rows).await?;
     }
     Ok(Vec::new())
 }
