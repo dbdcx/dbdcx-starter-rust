@@ -47,11 +47,11 @@ impl Function for Words {
         Description::from_schema(&Self::schema())
     }
 
-    async fn run(metadata: &Metadata, scheduler: &mut RunContext) -> Result<(), Error> {
+    async fn run(metadata: &Metadata, cx: &mut RunContext) -> Result<(), Error> {
         let text = metadata.string_argument(0)?;
         // The worker can run in another Wasm instance. Pass its input as bytes.
         let task = Work::new(emit_words).constant_state(text).produces_output();
-        scheduler.yield_work(task).await?;
+        cx.yield_work(task).await?;
         Ok(())
     }
 }
@@ -87,9 +87,9 @@ impl Function for WordLengths {
         })
     }
 
-    async fn run(_: &Metadata, scheduler: &mut RunContext) -> Result<(), Error> {
+    async fn run(_: &Metadata, cx: &mut RunContext) -> Result<(), Error> {
         let task = Work::new(measure_words).consumes_input(0).produces_output();
-        scheduler.yield_work(task).await?;
+        cx.yield_work(task).await?;
         Ok(())
     }
 }
