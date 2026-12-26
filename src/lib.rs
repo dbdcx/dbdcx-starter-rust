@@ -8,7 +8,7 @@ use dbdcx::arrow_buffer::Buffer;
 use dbdcx::arrow_schema::{DataType, Field, Schema};
 use dbdcx::functions::{
     Description, Function, HostContext, InputDescriptor, Metadata, Reporter, RunContext, ScalarFunction,
-    ScalarRunContext, ScalarWork, TableWork, Worker,
+    ScalarRunContext, ScalarWork, Work, Worker,
 };
 
 pub struct Hello;
@@ -50,7 +50,7 @@ impl Function for Words {
     async fn run(metadata: &Metadata, scheduler: &mut RunContext) -> Result<(), Error> {
         let text = metadata.string_argument(0)?;
         // The worker can run in another Wasm instance. Pass its input as bytes.
-        let task = TableWork::new(emit_words).constant_state(text).produces_output();
+        let task = Work::new(emit_words).constant_state(text).produces_output();
         scheduler.yield_work(task).await?;
         Ok(())
     }
@@ -88,7 +88,7 @@ impl Function for WordLengths {
     }
 
     async fn run(_: &Metadata, scheduler: &mut RunContext) -> Result<(), Error> {
-        let task = TableWork::new(measure_words).consumes_input(0).produces_output();
+        let task = Work::new(measure_words).consumes_input(0).produces_output();
         scheduler.yield_work(task).await?;
         Ok(())
     }
